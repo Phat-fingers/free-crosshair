@@ -123,7 +123,7 @@ jobs:
 
       # Real install on a clean Windows machine: proves the signing, certificate trust and dependencies work.
       - name: Test - install exactly like a user would
-        shell: pwsh
+        shell: powershell
         run: |
           Expand-Archive FreeCrosshair-GameBar-Widget.zip -DestinationPath C:\widget-test
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\widget-test\install.ps1
@@ -136,7 +136,7 @@ jobs:
           if (@($ext).Count -ne 2) { throw "expected 2 Game Bar widget extensions" }
 
       - name: Test - app starts
-        shell: pwsh
+        shell: powershell
         continue-on-error: true # CI machines may not allow UWP apps to show a window
         run: |
           $fam = (Get-AppxPackage FreeCrosshair.GameBarWidget).PackageFamilyName
