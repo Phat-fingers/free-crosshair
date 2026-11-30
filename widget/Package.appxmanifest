@@ -74,6 +74,8 @@
               </GameBarWidget>
             </uap3:Properties>
           </uap3:AppExtension>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.appExtension">
           <!-- Settings window, opened with the gear button on the crosshair widget. -->
           <uap3:AppExtension Name="microsoft.gameBarUIExtension"
                              Id="CrosshairSettings"
