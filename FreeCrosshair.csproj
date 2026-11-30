@@ -21,6 +21,14 @@
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
 
+  <!-- The Game Bar widget is a separate UWP project; keep its files out of the desktop app. -->
+  <ItemGroup>
+    <Compile Remove="widget/**" />
+    <None Remove="widget/**" />
+    <Content Remove="widget/**" />
+    <EmbeddedResource Remove="widget/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

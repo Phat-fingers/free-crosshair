@@ -1,0 +1,50 @@
+<Page
+    x:Class="FreeCrosshairWidget.SettingsWidget"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="16" Spacing="10">
+            <TextBlock Text="Free Crosshair" FontSize="20" FontWeight="SemiBold" />
+
+            <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                       Text="Pick a preset, or paste a crosshair code from the Free Crosshair desktop app (Share with friends → Copy crosshair code)." />
+
+            <TextBlock Text="Presets" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <VariableSizedWrapGrid x:Name="PresetPanel" Orientation="Horizontal" ItemWidth="190" ItemHeight="40" MaximumRowsOrColumns="2" />
+
+            <TextBlock Text="Crosshair code" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <TextBox x:Name="CodeBox" PlaceholderText="FC1:..." TextWrapping="Wrap" AcceptsReturn="False" Height="64" FontSize="12" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="PasteButton" Content="Paste from clipboard" Click="PasteButton_Click" />
+                <Button x:Name="ApplyButton" Content="Use this code" Click="ApplyButton_Click" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{ThemeResource SystemAccentColor}" />
+
+            <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <Border Height="140" CornerRadius="4" BorderThickness="1" BorderBrush="#40808080">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#FF96BEE1" Offset="0" />
+                        <GradientStop Color="#FFD7E1E6" Offset="0.5" />
+                        <GradientStop Color="#FF5F5546" Offset="0.5" />
+                        <GradientStop Color="#FF2D2823" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Canvas x:Name="PreviewCanvas" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+
+            <Button Content="Re-center crosshair" Click="CenterButton_Click" />
+
+            <TextBlock Text="How to use" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <TextBlock TextWrapping="Wrap" Opacity="0.85">
+                <Run Text="1. Click the pin icon on the Free Crosshair widget so it stays on screen when Game Bar closes." />
+                <LineBreak />
+                <Run Text="2. Turn on mouse click-through in Game Bar so the crosshair never blocks clicks." />
+                <LineBreak />
+                <Run Text="3. Press Win+G to close Game Bar and play. The crosshair stays in the middle of the screen." />
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

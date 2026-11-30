@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   build:
+    name: Desktop app
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,17 +64,120 @@ jobs:
           name: FreeCrosshair
           path: out/FreeCrosshair.exe
 
+  widget:
+    name: Game Bar widget
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Sync widget version with the desktop app
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content FreeCrosshair.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $m = 'widget\Package.appxmanifest'
+          (Get-Content $m -Raw) -replace '(<Identity[^>]*Version=")[^"]*"', "`${1}$v.0`"" | Set-Content $m -Encoding utf8
+          Select-String -Path $m -Pattern '<Identity' -Context 0,3
+
+      # A fresh certificate for every build. Its private key is deleted at the end of this job,
+      # so nobody can ever sign anything else with it. The installer trusts only this certificate.
+      - name: Create one-time signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=FreeCrosshair" -KeyUsage DigitalSignature `
+            -FriendlyName "Free Crosshair widget" -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}") -NotAfter (Get-Date).AddYears(10)
+          $pw = ConvertTo-SecureString -String "build" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath widget\build.pfx -Password $pw | Out-Null
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Export-Certificate -Cert $cert -FilePath dist\FreeCrosshair-widget.cer | Out-Null
+          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)"
+          Write-Output "Certificate $($cert.Thumbprint)"
+
+      - name: Build and package widget
+        run: >
+          msbuild widget\FreeCrosshairWidget.csproj /restore /m /v:minimal
+          /p:Configuration=Release /p:Platform=x64
+          /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile=build.pfx /p:PackageCertificatePassword=build
+          /p:AppxPackageDir=${{ github.workspace }}\widget-pkg\ /p:GenerateAppInstallerFile=false
+
+      - name: Delete signing key
+        if: always()
+        shell: pwsh
+        run: Remove-Item widget\build.pfx -ErrorAction SilentlyContinue
+
+      - name: Assemble installer zip
+        shell: pwsh
+        run: |
+          Get-ChildItem widget-pkg -Recurse | Select-Object -ExpandProperty FullName
+          $pkg = Get-ChildItem widget-pkg -Recurse -File | Where-Object { $_.Extension -in '.msix','.appx' -and $_.FullName -notmatch '\\Dependencies\\' } | Select-Object -First 1
+          if (-not $pkg) { throw "No widget package was produced" }
+          Copy-Item $pkg.FullName dist\
+          $dep = Get-ChildItem widget-pkg -Recurse -Directory -Filter Dependencies | Select-Object -First 1
+          if ($dep) { Copy-Item $dep.FullName dist\Dependencies -Recurse }
+          Copy-Item widget\install\* dist\
+          Get-ChildItem dist -Recurse | Select-Object -ExpandProperty FullName
+          Compress-Archive -Path dist\* -DestinationPath FreeCrosshair-GameBar-Widget.zip
+
+      # Real install on a clean Windows machine: proves the signing, certificate trust and dependencies work.
+      - name: Test - install exactly like a user would
+        shell: pwsh
+        run: |
+          Expand-Archive FreeCrosshair-GameBar-Widget.zip -DestinationPath C:\widget-test
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\widget-test\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "installer failed ($LASTEXITCODE)" }
+          $p = Get-AppxPackage FreeCrosshair.GameBarWidget
+          if (-not $p) { throw "widget package not installed" }
+          $p | Format-List Name, Version, Status, PackageFamilyName
+          $ext = (Get-AppxPackageManifest $p).Package.Applications.Application.Extensions.Extension.AppExtension
+          $ext | ForEach-Object { "Game Bar extension registered: $($_.Id) ($($_.DisplayName))" }
+          if (@($ext).Count -ne 2) { throw "expected 2 Game Bar widget extensions" }
+
+      - name: Test - app starts
+        shell: pwsh
+        continue-on-error: true # CI machines may not allow UWP apps to show a window
+        run: |
+          $fam = (Get-AppxPackage FreeCrosshair.GameBarWidget).PackageFamilyName
+          Start-Process "shell:AppsFolder\$fam!App"
+          Start-Sleep 8
+          $proc = Get-Process FreeCrosshairWidget -ErrorAction SilentlyContinue
+          if (-not $proc) { throw "widget app process not running" }
+          "Widget app is running (pid $($proc.Id))"
+          $proc | Stop-Process
+
+      - name: Upload widget zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeCrosshair-GameBar-Widget
+          path: FreeCrosshair-GameBar-Widget.zip
+
+  release:
+    name: Publish release
+    needs: [build, widget]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
       # Publishes a GitHub release when the <Version> in FreeCrosshair.csproj is new.
       # To ship an update: bump the version, push to main.
       - name: Publish release for new version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $v = ([xml](Get-Content FreeCrosshair.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          $tag = "v$v"
-          gh release view $tag -R "${{ github.repository }}" 2>$null
-          if ($LASTEXITCODE -eq 0) { Write-Output "Release $tag already exists - nothing to publish."; exit 0 }
-          gh release create $tag out/FreeCrosshair.exe -R "${{ github.repository }}" --target "${{ github.sha }}" `
+          v=$(grep -oP '(?<=<Version>)[^<]+' FreeCrosshair.csproj | head -1)
+          tag="v$v"
+          if gh release view "$tag" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $tag already exists - nothing to publish."; exit 0
+          fi
+          gh release create "$tag" \
+            artifacts/FreeCrosshair/FreeCrosshair.exe \
+            artifacts/FreeCrosshair-GameBar-Widget/FreeCrosshair-GameBar-Widget.zip \
+            -R "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Free Crosshair $tag" --notes-file RELEASE_NOTES.md --latest
