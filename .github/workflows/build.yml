@@ -116,7 +116,7 @@ jobs:
           if (-not $pkg) { throw "No widget package was produced" }
           Copy-Item $pkg.FullName dist\
           $dep = Get-ChildItem widget-pkg -Recurse -Directory -Filter Dependencies | Select-Object -First 1
-          if ($dep) { Copy-Item $dep.FullName dist\Dependencies -Recurse }
+          if ($dep) { New-Item -ItemType Directory -Force dist\Dependencies | Out-Null; Copy-Item (Join-Path $dep.FullName 'x64') dist\Dependencies -Recurse }
           Copy-Item widget\install\* dist\
           Get-ChildItem dist -Recurse | Select-Object -ExpandProperty FullName
           Compress-Archive -Path dist\* -DestinationPath FreeCrosshair-GameBar-Widget.zip
